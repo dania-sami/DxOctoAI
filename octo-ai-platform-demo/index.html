@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Octo AI Platform Demo • by Dania</title>
+  <meta name="description" content="A futuristic GenAI platform demo: RAG, prompt studio, evals, observability." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="nebula" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brandMark" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <div class="brandText">
+        <div class="brandTitle">Octo AI Platform Demo</div>
+        <div class="brandSub">RAG • Agents • Evals • Observability • Prompt Studio</div>
+      </div>
+    </div>
+
+    <div class="topActions">
+      <button class="btn ghost" id="btnTour" title="Quick tour">Quick tour</button>
+      <button class="btn" id="btnReset" title="Reset state">Reset</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- LEFT: Knowledge base -->
+    <section class="card kb">
+      <div class="cardHeader">
+        <h2>Knowledge Base</h2>
+        <div class="chipRow">
+          <span class="chip" id="kbStatus">Ready</span>
+          <span class="chip mono" id="kbChunks">0 chunks</span>
+        </div>
+      </div>
+
+      <div class="cardBody">
+        <p class="muted">
+          Add documents, chunk them, and build a lightweight retrieval index (client-side TF-IDF).
+          This mirrors the flow behind production RAG systems: ingestion → chunking → embedding/index → retrieval.
+        </p>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="seed">Seed Docs</button>
+          <button class="tab" data-tab="custom">Custom Doc</button>
+          <button class="tab" data-tab="chunks">Chunks</button>
+        </div>
+
+        <div class="tabPanel active" id="tab-seed">
+          <div class="seedGrid">
+            <label class="seedCard">
+              <input type="checkbox" class="seedPick" value="ops" checked />
+              <div class="seedTitle">Ops & Customer Comms</div>
+              <div class="seedMeta">Escalations, tone, response rules</div>
+            </label>
+
+            <label class="seedCard">
+              <input type="checkbox" class="seedPick" value="energy" checked />
+              <div class="seedTitle">Energy Concepts</div>
+              <div class="seedMeta">Tariffs, meters, usage, billing</div>
+            </label>
+
+            <label class="seedCard">
+              <input type="checkbox" class="seedPick" value="platform" checked />
+              <div class="seedTitle">Platform Notes</div>
+              <div class="seedMeta">Latency, cost, observability</div>
+            </label>
+
+            <label class="seedCard">
+              <input type="checkbox" class="seedPick" value="safety" checked />
+              <div class="seedTitle">Safety & Policy</div>
+              <div class="seedMeta">PII, refusal patterns, guardrails</div>
+            </label>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="chunkSize">Chunk size</label>
+              <input id="chunkSize" type="range" min="220" max="700" value="420" />
+              <div class="hint"><span class="mono" id="chunkSizeVal">420</span> characters</div>
+            </div>
+            <div class="field">
+              <label for="chunkOverlap">Overlap</label>
+              <input id="chunkOverlap" type="range" min="0" max="180" value="80" />
+              <div class="hint"><span class="mono" id="chunkOverlapVal">80</span> characters</div>
+            </div>
+          </div>
+
+          <div class="row">
+            <button class="btn" id="btnBuildIndex">Build index</button>
+            <button class="btn ghost" id="btnViewIndex">View index</button>
+          </div>
+
+          <div class="notice" id="indexNotice" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="tabPanel" id="tab-custom">
+          <div class="field">
+            <label for="customTitle">Document title</label>
+            <input id="customTitle" type="text" placeholder="e.g., Smart Meter Playbook" />
+          </div>
+          <div class="field">
+            <label for="customBody">Document content</label>
+            <textarea id="customBody" rows="9" placeholder="Paste text here..."></textarea>
+            <div class="hint">Tip: Include real internal docs later. This demo stays fully local.</div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnAddCustom">Add document</button>
+            <button class="btn ghost" id="btnClearCustom">Clear</button>
+          </div>
+        </div>
+
+        <div class="tabPanel" id="tab-chunks">
+          <div class="chunkControls">
+            <input id="chunkSearch" type="search" placeholder="Search chunks..." />
+            <button class="btn ghost" id="btnExport">Export logs</button>
+          </div>
+          <div class="chunkList" id="chunkList" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MIDDLE: Chat / Agent -->
+    <section class="card chat">
+      <div class="cardHeader">
+        <h2>Assistant</h2>
+        <div class="chipRow">
+          <span class="chip mono" id="traceId">trace: —</span>
+          <span class="chip" id="runMode">RAG mode</span>
+        </div>
+      </div>
+
+      <div class="cardBody">
+        <div class="chatWindow" id="chatWindow" aria-live="polite"></div>
+
+        <div class="composer">
+          <div class="composerTop">
+            <div class="field inline">
+              <label class="srOnly" for="userInput">Message</label>
+              <input id="userInput" type="text" placeholder="Ask about billing, meters, complaints, or platform..." />
+            </div>
+            <button class="btn" id="btnSend">Send</button>
+          </div>
+
+          <div class="composerBottom">
+            <label class="toggle">
+              <input type="checkbox" id="toggleAgent" />
+              <span class="toggleUi"></span>
+              <span class="toggleText">Agent workflow</span>
+            </label>
+
+            <label class="toggle">
+              <input type="checkbox" id="toggleSafety" checked />
+              <span class="toggleUi"></span>
+              <span class="toggleText">Safety checks</span>
+            </label>
+
+            <label class="toggle">
+              <input type="checkbox" id="toggleCitations" checked />
+              <span class="toggleUi"></span>
+              <span class="toggleText">Show retrieval</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Prompt studio + Observability -->
+    <section class="card studio">
+      <div class="cardHeader">
+        <h2>Prompt Studio</h2>
+        <div class="chipRow">
+          <span class="chip" id="styleChip">Octo tone</span>
+          <span class="chip mono" id="tokenEst">~0 tokens</span>
+        </div>
+      </div>
+
+      <div class="cardBody">
+        <div class="field">
+          <label for="systemPrompt">System prompt</label>
+          <textarea id="systemPrompt" rows="6"></textarea>
+          <div class="hint">This is the “platform default”. App teams can layer on task prompts.</div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="tone">Tone</label>
+            <select id="tone">
+              <option value="octo" selected>Octo clear + friendly</option>
+              <option value="brief">Brief + direct</option>
+              <option value="formal">Formal</option>
+              <option value="empathetic">Empathetic</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="verbosity">Verbosity</label>
+            <select id="verbosity">
+              <option value="tight" selected>Tight</option>
+              <option value="balanced">Balanced</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="obsHeader">
+          <h3>AI Ops</h3>
+          <div class="mini">
+            <span class="pill" id="latencyPill">latency: —</span>
+            <span class="pill" id="costPill">cost: —</span>
+            <span class="pill" id="qualityPill">quality: —</span>
+          </div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="kpiLabel">Relevance</div>
+            <div class="kpiVal" id="kpiRel">—</div>
+            <div class="kpiHint">overlap-based</div>
+          </div>
+          <div class="kpi">
+            <div class="kpiLabel">Grounding</div>
+            <div class="kpiVal" id="kpiGround">—</div>
+            <div class="kpiHint">cited chunks</div>
+          </div>
+          <div class="kpi">
+            <div class="kpiLabel">Safety</div>
+            <div class="kpiVal" id="kpiSafe">—</div>
+            <div class="kpiHint">policy checks</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Run log</label>
+          <div class="log" id="runLog"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footerLeft">
+      <span class="mono">Built by Dania</span>
+      <span class="dot" aria-hidden="true"></span>
+      <span class="muted">Local-only demo • no network calls</span>
+    </div>
+    <div class="footerRight muted">
+      Tip: Try “My bill seems too high” or “How do you handle complaints?” then enable Agent workflow.
+    </div>
+  </footer>
+
+  <div class="modal" id="modal" aria-hidden="true">
+    <div class="modalCard" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modalTop">
+        <div>
+          <div class="modalTitle" id="modalTitle">Quick tour</div>
+          <div class="modalSub muted">What this demo shows (in under a minute)</div>
+        </div>
+        <button class="iconBtn" id="btnCloseModal" aria-label="Close">✕</button>
+      </div>
+      <ol class="tour">
+        <li><b>Knowledge Base</b>: choose seed docs or add custom docs, then build the retrieval index.</li>
+        <li><b>Assistant</b>: ask a question. The system retrieves relevant chunks, assembles a prompt, and answers with citations.</li>
+        <li><b>Agent workflow</b>: toggles a plan → tool-like steps (retrieve, draft, verify, finalize) with a trace id.</li>
+        <li><b>AI Ops</b>: latency, token estimate, cost, quality scores, and a structured run log.</li>
+      </ol>
+      <div class="row right">
+        <button class="btn" id="btnCloseModal2">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
